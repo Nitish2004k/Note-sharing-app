@@ -1,0 +1,17 @@
+version: "3.8"
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: note-app-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: noteapp
+      POSTGRES_PASSWORD: noteapp
+      POSTGRES_DB: noteapp
+    ports:
+      - "5432:5432"
+    volumes:
+      - note_app_pg_data:/var/lib/postgresql/data
+
+volumes:
+  note_app_pg_data:

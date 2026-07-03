@@ -1,0 +1,95 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum ShareType {
+  ONE_TIME
+  TIME_BASED
+}
+
+enum AccessType {
+  PUBLIC
+  PASSWORD
+}
+
+enum ShareStatus {
+  ACTIVE
+  USED // one-time link consumed
+  EXPIRED // time-based link past expiry
+  REVOKED // manually invalidated by the owner
+}
+
+model User {
+  id           String   @id @default(uuid())
+  email        String   @unique
+  passwordHash String
+  createdAt    DateTime @default(now())
+
+  notes Note[]
+}
+
+model Note {
+  id        String   @id @default(uuid())
+  title     String
+  content   String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  ownerId String
+  owner   User   @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+
+  shareLinks ShareLink[]
+}
+
+model ShareLink {
+  id     String @id @default(uuid())
+  // random, unguessable token used in the public URL /share/[token]
+  token  String @unique
+
+  noteId String
+  note   Note   @relation(fields: [noteId], references: [id], onDelete: Cascade)
+
+  shareType  ShareType
+  accessType AccessType
+
+  // bcrypt hash of the auto-generated access key; null for PUBLIC links
+  passwordHash String?
+
+  status ShareStatus @default(ACTIVE)
+
+  // only relevant for TIME_BASED links; null for ONE_TIME links
+  expiresAt DateTime?
+
+  // number of successful views (public view or correct password unlock)
+  viewCount Int @default(0)
+
+  // brute-force protection for PASSWORD links
+  failedAttempts Int       @default(0)
+  lockedUntil    DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  accessLogs AccessLog[]
+
+  @@index([noteId])
+}
+
+// One row per access attempt, used for the audit trail / view history
+model AccessLog {
+  id          String   @id @default(uuid())
+  shareLinkId String
+  shareLink   ShareLink @relation(fields: [shareLinkId], references: [id], onDelete: Cascade)
+
+  success   Boolean
+  reason    String? // e.g. "WRONG_PASSWORD", "EXPIRED", "OK"
+  ipAddress String?
+  createdAt DateTime @default(now())
+
+  @@index([shareLinkId])
+}
